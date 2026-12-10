@@ -2,19 +2,50 @@
 
 Machine learning system that predicts FIFA World Cup match outcomes and tournament winners. Combines Elo ratings, match form, head-to-head records, squad market values, and bookmaker odds into an ensemble of LightGBM and Dixon-Coles Poisson models.
 
+The tournament summary below was updated **after the 2026 final**. Historical
+backtests and post-tournament reconstructions are retrospective; an individual
+prediction should be treated as prospective only when a timestamped artifact
+shows it was recorded before the match. Performance comparisons are specific to
+the documented samples and do not establish general superiority over another
+forecasting system.
+
+**Question:** How do a blended match-outcome classifier and a goal-based
+simulation describe football match and tournament outcomes on the available
+historical data?
+
+**Contributions:** The repository combines historical feature engineering,
+chronological backtesting, an ensemble forecast, and a goal-based Monte Carlo
+view. The reported metrics describe the recorded evaluation; uncertainty in
+model estimates, data selection, and future performance is not quantified.
+
+```mermaid
+flowchart LR
+    D[Historical matches and team features] --> DC[Dixon-Coles goal model]
+    D --> L[LightGBM classifier]
+    DC --> B[Weighted blend and calibration]
+    L --> B
+    DC --> M[Monte Carlo scoreline simulation]
+    B --> E[Match and tournament summaries]
+    M --> E
+```
+
 ## 2026 World Cup Prediction
 
-> **Prediction updated: July 20, 2026** (104 matches complete — Tournament finished: Spain are World Champions)
+> **Prediction updated: July 20, 2026** (104 matches complete — Tournament finished: Spain are [World Champions](https://www.fifa.com/en/tournaments/mens/worldcup/canadamexicousa2026/articles/spain-argentina-final-report-highlights))
 
 ### Two Prediction Methods
 
-Every match is predicted using two independent approaches that run in parallel:
+Every match is described using two approaches that share the Dixon-Coles model:
 
 **1. Pipeline (LGBM + DC Blend)** — The production model. LightGBM gradient-boosted trees (75 features) are blended with the Dixon-Coles Poisson goal model (75% DC / 25% LGBM for group stage, 50/50 for knockouts). The blend is then isotonic-calibrated on a chronological holdout, renormalized for knockouts (draws removed), and adjusted with WC-specific calibration buckets. This is the primary prediction.
 
 **2. MC Simulation (100K Monte Carlo)** — Samples 100,000 match outcomes from the fitted Dixon-Coles scoreline probability grid. Each simulation samples goals for both teams from the Poisson distribution parameterized by DC attack/defense strengths, applies the Dixon-Coles low-score correction (rho), and for knockouts resolves draws via extra time (30% increased scoring rate) and penalty shootouts (Elo-based win probability, not 50/50). Produces scoreline distributions, goal market probabilities (BTTS, over/under), and win probabilities.
 
-**Why both?** The pipeline incorporates LGBM's pattern recognition (form, streaks, momentum) on top of the DC goal model, while the MC simulation gives a pure goal-level view from the DC model alone. When both agree, confidence is high. When they diverge, the gap reflects information the goal model can't see.
+**Why both?** The pipeline combines the classifier with the goal model, while
+the MC simulation gives a goal-level view. Agreement does not by itself establish
+forecast confidence: the approaches share a model and their calibration must be
+assessed on independent held-out data. Differences can reflect model inputs,
+assumptions, sampling, or estimation error.
 
 | Place | Team | Probability | Actual |
 |-------|------|-------------|--------|
@@ -137,7 +168,9 @@ In addition to the pipeline blend, every match is simulated 100,000 times using 
 3. **Knockout resolution** — For draws in knockout matches: sample extra-time goals (30% increased scoring rate for fatigue/open play), then resolve remaining draws via penalty shootout with Elo-based win probability (`1/(1+10^(-elo_diff/400))`).
 4. **Output** — Win probabilities (90-min and knockout), scoreline distribution, average goals, BTTS rate, over/under 2.5.
 
-The MC simulation is a pure goal-model view — it does not incorporate LGBM features (form, streaks, momentum). When it diverges from the pipeline, the gap reflects information the goal model can't see.
+The MC simulation is a goal-model view; it does not incorporate the LGBM
+features. Divergence from the pipeline can have several causes and is not, by
+itself, evidence of a particular feature's importance.
 
 ### Features (75 total)
 
@@ -205,13 +238,16 @@ The primary validation uses all matches from 2014 onwards with walk-forward pred
 - Friendlies: 56.2%
 - World Cup: 54.7% (hardest — even matchups)
 
-**Calibration (well-calibrated across all buckets):**
+**Recorded calibration by probability bucket:**
 - 90-100% confidence: 94.5% actual accuracy (gap 0.2%)
 - 80-90% confidence: 87.4% actual (gap 2.6%)
 - 70-80% confidence: 77.3% actual (gap 2.7%)
 - 60-70% confidence: 68.1% actual (gap 3.2%)
 
-**Note:** WC knockout calibration is weaker than overall calibration. At 80-90% confidence on WC matches specifically, actual accuracy is ~57%. The model is aware of this and applies WC-specific calibration for knockout predictions.
+**Note:** The recorded WC knockout calibration is weaker than overall
+calibration. At 80-90% confidence on WC matches specifically, recorded accuracy
+is ~57%. The pipeline applies WC-specific calibration for knockout predictions;
+its generalization and uncertainty require further independent evaluation.
 
 ### 2026 WC Backtest (104 matches: 72 group + 32 KO)
 
@@ -280,14 +316,21 @@ The primary validation uses all matches from 2014 onwards with walk-forward pred
 
 ## Setup
 
+The match-results source declares CC0. The redistribution terms and exact
+historical versions for bookmaker odds, squad values and other third-party
+inputs need separate verification. The pinned match-data revision below is a
+reproducible starting point, not a verified match to the historical backtests.
+The full research environment is not yet locked or verified from a fresh
+checkout.
+
 ```bash
 # Install dependencies
-pip install pandas numpy scikit-learn xgboost shap scipy matplotlib lightgbm hyperopt
+pip install pandas numpy scikit-learn xgboost shap scipy matplotlib lightgbm hyperopt requests beautifulsoup4
 
 # Download raw data (not in repo — too large)
-curl -o data/results.csv https://raw.githubusercontent.com/martj42/international_results/master/results.csv
-curl -o data/goalscorers.csv https://raw.githubusercontent.com/martj42/international_results/master/goalscorers.csv
-curl -o data/shootouts.csv https://raw.githubusercontent.com/martj42/international_results/master/shootouts.csv
+curl -fLo data/results.csv https://raw.githubusercontent.com/martj42/international_results/ca84241bb3eed854a1956a2fab442fe4daad40dd/results.csv
+curl -fLo data/goalscorers.csv https://raw.githubusercontent.com/martj42/international_results/ca84241bb3eed854a1956a2fab442fe4daad40dd/goalscorers.csv
+curl -fLo data/shootouts.csv https://raw.githubusercontent.com/martj42/international_results/ca84241bb3eed854a1956a2fab442fe4daad40dd/shootouts.csv
 
 # Run predictions (outputs both Pipeline and MC Sim for every match)
 python3 predict_2026.py              # Full bracket prediction (LightGBM, no tradition)
@@ -303,4 +346,16 @@ python3 feature_selection.py         # Feature importance analysis
 
 ## Requirements
 
-Python 3.11+ with: pandas, numpy, scikit-learn, xgboost, shap, scipy, matplotlib, lightgbm, hyperopt
+Python 3.11+ with: pandas, numpy, scikit-learn, xgboost, shap, scipy,
+matplotlib, lightgbm, hyperopt, requests and beautifulsoup4.
+
+For the offline regression tests only, the direct dependencies are pinned in
+`requirements-smoke.txt`:
+
+```bash
+python -m pip install -r requirements-smoke.txt
+python -m pytest tests/test_explain_regressions.py -q
+```
+
+Repository citation metadata is in [`CITATION.cff`](CITATION.cff). A
+repository-wide license has not yet been established.

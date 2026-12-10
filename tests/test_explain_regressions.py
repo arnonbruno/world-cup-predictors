@@ -1,5 +1,7 @@
 import unittest
+from unittest.mock import patch
 from collections import defaultdict
+import builtins
 
 import pandas as pd
 
@@ -9,6 +11,18 @@ import shared
 
 
 class ExplainRegressionTests(unittest.TestCase):
+    def test_missing_xgboost_does_not_trigger_install(self):
+        real_import = builtins.__import__
+
+        def import_without_xgboost(name, *args, **kwargs):
+            if name == "xgboost":
+                raise ModuleNotFoundError("xgboost is unavailable")
+            return real_import(name, *args, **kwargs)
+
+        with patch("builtins.__import__", side_effect=import_without_xgboost):
+            with self.assertRaisesRegex(ImportError, "XGBoost is required"):
+                incremental_predictor.ensure_xgboost()
+
     def test_world_cup_history_uses_final_tournament_counts(self):
         brazil = explain_match.world_cup_history("Brazil", through_year=2022)
         self.assertEqual(brazil["participations"], 22)
