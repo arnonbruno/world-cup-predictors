@@ -2,6 +2,13 @@
 
 Machine learning system that predicts FIFA World Cup match outcomes and tournament winners. Combines Elo ratings, match form, head-to-head records, squad market values, and bookmaker odds into an ensemble of LightGBM and Dixon-Coles Poisson models.
 
+The tournament summary below was updated **after the 2026 final**. Historical
+backtests and post-tournament reconstructions are retrospective; an individual
+prediction should be treated as prospective only when a timestamped artifact
+shows it was recorded before the match. Performance comparisons are specific to
+the documented samples and do not establish general superiority over another
+forecasting system.
+
 ## 2026 World Cup Prediction
 
 > **Prediction updated: July 20, 2026** (104 matches complete — Tournament finished: Spain are World Champions)
@@ -280,14 +287,21 @@ The primary validation uses all matches from 2014 onwards with walk-forward pred
 
 ## Setup
 
+The match-results source declares CC0. The redistribution terms and exact
+historical versions for bookmaker odds, squad values and other third-party
+inputs need separate verification. The pinned match-data revision below is a
+reproducible starting point, not a verified match to the historical backtests.
+The full research environment is not yet locked or verified from a fresh
+checkout.
+
 ```bash
 # Install dependencies
-pip install pandas numpy scikit-learn xgboost shap scipy matplotlib lightgbm hyperopt
+pip install pandas numpy scikit-learn xgboost shap scipy matplotlib lightgbm hyperopt requests beautifulsoup4
 
 # Download raw data (not in repo — too large)
-curl -o data/results.csv https://raw.githubusercontent.com/martj42/international_results/master/results.csv
-curl -o data/goalscorers.csv https://raw.githubusercontent.com/martj42/international_results/master/goalscorers.csv
-curl -o data/shootouts.csv https://raw.githubusercontent.com/martj42/international_results/master/shootouts.csv
+curl -fLo data/results.csv https://raw.githubusercontent.com/martj42/international_results/ca84241bb3eed854a1956a2fab442fe4daad40dd/results.csv
+curl -fLo data/goalscorers.csv https://raw.githubusercontent.com/martj42/international_results/ca84241bb3eed854a1956a2fab442fe4daad40dd/goalscorers.csv
+curl -fLo data/shootouts.csv https://raw.githubusercontent.com/martj42/international_results/ca84241bb3eed854a1956a2fab442fe4daad40dd/shootouts.csv
 
 # Run predictions (outputs both Pipeline and MC Sim for every match)
 python3 predict_2026.py              # Full bracket prediction (LightGBM, no tradition)
@@ -303,4 +317,16 @@ python3 feature_selection.py         # Feature importance analysis
 
 ## Requirements
 
-Python 3.11+ with: pandas, numpy, scikit-learn, xgboost, shap, scipy, matplotlib, lightgbm, hyperopt
+Python 3.11+ with: pandas, numpy, scikit-learn, xgboost, shap, scipy,
+matplotlib, lightgbm, hyperopt, requests and beautifulsoup4.
+
+For the offline regression tests only, the direct dependencies are pinned in
+`requirements-smoke.txt`:
+
+```bash
+python -m pip install -r requirements-smoke.txt
+python -m pytest tests/test_explain_regressions.py -q
+```
+
+Repository citation metadata is in [`CITATION.cff`](CITATION.cff). A
+repository-wide license has not yet been established.

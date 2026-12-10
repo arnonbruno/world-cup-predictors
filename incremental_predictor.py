@@ -12,8 +12,6 @@ This script implements INCREMENTAL_SPEC.md:
 from __future__ import annotations
 
 import math
-import subprocess
-import sys
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,12 +28,13 @@ from shared import harmonize_country
 
 
 def ensure_xgboost():
-    """Import xgboost, installing it inline if missing."""
+    """Import XGBoost without changing the user's environment at import time."""
     try:
         from xgboost import XGBClassifier  # type: ignore
-    except ImportError:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "xgboost"])
-        from xgboost import XGBClassifier  # type: ignore
+    except ImportError as exc:
+        raise ImportError(
+            "XGBoost is required; install xgboost or the pinned CPU smoke dependencies."
+        ) from exc
     return XGBClassifier
 
 
